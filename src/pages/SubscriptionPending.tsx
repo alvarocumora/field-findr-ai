@@ -5,7 +5,7 @@ import { Clock, ArrowLeft, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import PublicLayout from '@/components/layouts/PublicLayout';
-import { supabase } from '@/integrations/supabase/client';
+import { fetchCheckoutSubscription } from '@/lib/subscriptionCheckout';
 import { useAuth } from '@/hooks/useAuth';
 import { useMyOrganization } from '@/hooks/useMyOrganization';
 
@@ -24,16 +24,7 @@ const SubscriptionPending = () => {
 
   const { data: subscription } = useQuery({
     queryKey: ['subscription-checkout', checkoutId],
-    queryFn: async () => {
-      // `last_checkout_id` aún no está en los tipos generados.
-      const { data, error } = await (supabase as unknown as { from: (t: string) => any })
-        .from('subscriptions')
-        .select('status, plan_type, user_id, organization_id')
-        .eq('last_checkout_id', checkoutId!)
-        .maybeSingle();
-      if (error) throw error;
-      return data as { status: string; plan_type: string; user_id: string; organization_id: string | null } | null;
-    },
+    queryFn: () => fetchCheckoutSubscription(checkoutId!),
     enabled: !!user && !!checkoutId,
     refetchInterval: (query) =>
       query.state.data?.status === 'active' ? false : 5000,
