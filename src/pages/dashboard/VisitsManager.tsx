@@ -1,3 +1,4 @@
+import { visitReview } from '@/lib/visitReview';
 import { WorkspaceLoadError } from '@/components/dashboard/WorkspaceLoadError';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -104,8 +105,8 @@ const VisitsManager = () => {
   const { upcoming, past } = useMemo(() => {
     const now = new Date();
     return {
-      upcoming: visits.filter((v) => isAfter(new Date(v.scheduled_at), now) && v.status !== 'done'),
-      past: visits.filter((v) => !isAfter(new Date(v.scheduled_at), now) || v.status === 'done').reverse(),
+      upcoming: visits.filter((v) => isAfter(new Date(v.scheduled_at), now) && !visitReview(v.status, v.completed_at).closed),
+      past: visits.filter((v) => !isAfter(new Date(v.scheduled_at), now) || visitReview(v.status, v.completed_at).closed).reverse(),
     };
   }, [visits]);
 
@@ -153,7 +154,10 @@ const VisitsManager = () => {
   };
 
   const VisitRow = ({ v }: { v: Visit }) => {
-    const st = VISIT_STATUS[(v.status as VisitStatus) ?? 'scheduled'] ?? VISIT_STATUS.scheduled;
+    const review = visitReview(v.status, v.completed_at);
+    const st = review.legacy
+      ? { ...VISIT_STATUS.done, label: 'Completada (histórica)' }
+      : VISIT_STATUS[v.status as VisitStatus] ?? VISIT_STATUS.scheduled;
     const project = projects.find((p) => p.id === v.project_id);
     const lot = lots.find((item) => item.id === v.lot_id);
     const nextActionLabel = VISIT_NEXT_ACTIONS.find((item) => item.value === v.next_action)?.label;
@@ -166,6 +170,7 @@ const VisitsManager = () => {
         <div className="min-w-[12rem] flex-1">
           <p className="flex items-center gap-1.5 font-medium"><User className="h-3.5 w-3.5 text-muted-foreground" />{v.visitor_name}</p>
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="h-3.5 w-3.5" />{project?.name ?? 'Sin proyecto'}{lot ? ` · ${lot.name || `Lote ${lot.lot_number}`}` : ''} · {v.mode}</p>
+          {review.needsConfirmation && <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">Sin fecha de cierre. Verifica la asistencia antes de registrar el resultado.</p>}
           {v.outcome && <p className="mt-1 text-xs text-muted-foreground">Resultado: {VISIT_OUTCOMES.find((item) => item.value === v.outcome)?.label ?? v.outcome}{nextActionLabel ? ` · Próxima acción: ${nextActionLabel}` : ''}</p>}
         </div>
         <Badge variant="outline" className={cn('border', st.className)}>{st.label}</Badge>
@@ -175,7 +180,7 @@ const VisitsManager = () => {
           {v.lot_id && v.next_action === 'reserve' && <Button size="sm" asChild><Link to={`/asesor/executive?lot=${encodeURIComponent(v.lot_id)}&action=reserve`}><ShoppingCart className="mr-1.5 h-4 w-4" />Reservar</Link></Button>}
           <Select value={v.status} onValueChange={(status) => updateVisit.mutate({ id: v.id, status })}>
             <SelectTrigger className="w-[10.5rem]" aria-label={`Estado de la visita de ${v.visitor_name}`}><SelectValue /></SelectTrigger>
-            <SelectContent>{Object.entries(VISIT_STATUS).map(([k, cfg]) => <SelectItem key={k} value={k}>{cfg.label}</SelectItem>)}</SelectContent>
+            <SelectContent>{review.legacy && <SelectItem value="completada" disabled>Completada (histórica)</SelectItem>}{Object.entries(VISIT_STATUS).map(([k, cfg]) => <SelectItem key={k} value={k}>{cfg.label}</SelectItem>)}</SelectContent>
           </Select>
         </div>
       </div>
